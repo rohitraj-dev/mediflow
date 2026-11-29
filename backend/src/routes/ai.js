@@ -6,20 +6,20 @@ import { claudeService } from '../services/claudeService.js';
 const router = Router();
 
 // POST /ai/symptom-check — patient symptom triage
-// { symptoms, age, gender }
+// { symptoms, age?, gender? }
 router.post(
   '/symptom-check',
   authenticate,
   asyncHandler(async (req, res) => {
     const { symptoms, age, gender } = req.body;
-    if (!symptoms || !age || !gender) {
-      return res.status(400).json({ error: 'symptoms, age, and gender are required' });
+    if (!symptoms) {
+      return res.status(400).json({ error: 'symptoms are required' });
     }
 
     const result = await claudeService.symptomCheck({
       symptoms,
-      age,
-      gender,
+      age: age || 'not provided',
+      gender: gender || 'not provided',
       patientId: req.user.id,
     });
 
