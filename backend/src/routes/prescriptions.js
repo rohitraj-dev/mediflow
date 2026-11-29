@@ -17,11 +17,21 @@ router.post(
       return res.status(400).json({ error: 'patient_id and a non-empty medicines array are required' });
     }
 
+    const { data: doctor, error: doctorError } = await supabase
+      .from('doctors')
+      .select('id')
+      .eq('user_id', req.user.id)
+      .maybeSingle();
+    if (doctorError) throw doctorError;
+    if (!doctor) {
+      return res.status(400).json({ error: 'Doctor profile not found' });
+    }
+
     const { data, error } = await supabase
       .from('prescriptions')
       .insert({
         patient_id,
-        doctor_id: req.user.id,
+        doctor_id: doctor.id,
         appointment_id,
         medicines,
         diagnosis,
