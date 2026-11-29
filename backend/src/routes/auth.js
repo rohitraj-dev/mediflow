@@ -103,7 +103,19 @@ router.get(
       .eq('id', req.user.id)
       .single();
     if (error) throw error;
-    res.json({ user });
+
+    let doctorId = null;
+    if (user.role === 'doctor') {
+      const { data: doctor, error: doctorError } = await supabase
+        .from('doctors')
+        .select('id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (doctorError) throw doctorError;
+      doctorId = doctor?.id || null;
+    }
+
+    res.json({ user, doctor_id: doctorId });
   })
 );
 
