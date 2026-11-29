@@ -195,6 +195,50 @@ router.get(
   })
 );
 
+// GET /billing/receptionist-summary — today's billing and registration stats
+router.get(
+  '/receptionist-summary',
+  authenticate,
+  requireRole(['receptionist', 'admin']),
+  asyncHandler(async (req, res) => {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const startOfTomorrow = new Date(startOfDay);
+    startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
+
+    const [paidBillsResult, pendingBillsResult, registeredPatientsResult] = await Promise.all([
+      supabase
+        .from('bills')
+        .select('total')
+        .eq('payment_status', 'paid')
+        .gte('created_at', startOfDay.toISOString())
+        .lt('created_at', startOfTomorrow.toISOString()),
+      supabase
+        .from('bills')
+        .select('*', { count: 'exact', head: true })
+        .eq('payment_status', 'pending'),
+      supabase
+        .from('users')
+        .select('*', { count: 'exact', head: true })
+        .eq('role', 'patient')
+        .gte('created_at', startOfDay.toISOString())
+        .lt('created_at', startOfTomorrow.toISOString()),
+    ]);
+
+    if (paidBillsResult.error) throw paidBillsResult.error;
+    if (pendingBillsResult.error) throw pendingBillsResult.error;
+    if (registeredPatientsResult.error) throw registeredPatientsResult.error;
+
+    const todayRevenue = paidBillsResult.data.reduce((sum, bill) => sum + Number(bill.total || 0), 0);
+
+    res.json({
+      todayRevenue,
+      pendingBillsCount: pendingBillsResult.count || 0,
+      patientsRegisteredToday: registeredPatientsResult.count || 0,
+    });
+  })
+);
+
 // GET /billing/summary — revenue summary with date range [admin only]
 // ?start_date=2024-01-01&end_date=2024-12-31
 router.get(
