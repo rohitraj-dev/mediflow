@@ -101,7 +101,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const { data, error } = await supabase
       .from('prescriptions')
-      .select('*')
+      .select('*, doctors:doctor_id(*, users(*))')
       .eq('patient_id', req.params.id)
       .order('created_at', { ascending: false });
     if (error) throw error;
