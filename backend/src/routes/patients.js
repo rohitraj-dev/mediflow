@@ -131,6 +131,7 @@ router.get(
     ]);
 
     res.json({
+      patient_id: patientId,
       appointments: appointments.data || [],
       test_records: records.data || [],
       prescriptions: prescriptions.data || [],
