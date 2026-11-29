@@ -111,7 +111,17 @@ router.get(
   '/:id/history',
   authenticate,
   asyncHandler(async (req, res) => {
-    const patientId = req.params.id;
+    const { data: patient, error } = await supabase
+      .from('patients')
+      .select('id')
+      .eq('user_id', req.params.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!patient) {
+      return res.status(404).json({ error: 'Patient profile not found' });
+    }
+
+    const patientId = patient.id;
 
     const [appointments, records, prescriptions, bills] = await Promise.all([
       supabase.from('appointments').select('*').eq('patient_id', patientId).order('scheduled_at', { ascending: false }),
