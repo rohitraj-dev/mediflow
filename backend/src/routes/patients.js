@@ -31,7 +31,7 @@ router.post(
     const { data: patient, error: patientErr } = await supabase
       .from('patients')
       .upsert({
-        id: user.id,
+        user_id: user.id,
         dob,
         gender,
         blood_group,
@@ -40,7 +40,7 @@ router.post(
         insurance: insurance || null,
         emergency_contact_name,
         emergency_contact_phone,
-      }, { onConflict: 'id' })
+      }, { onConflict: 'user_id' })
       .select()
       .single();
     if (patientErr) throw patientErr;
