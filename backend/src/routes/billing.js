@@ -242,6 +242,109 @@ router.get(
   })
 );
 
+// GET /billing/admin-summary — dashboard totals [admin only]
+router.get(
+  '/admin-summary',
+  authenticate,
+  requireRole(['admin']),
+  asyncHandler(async (_req, res) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    const weekStart = new Date(today);
+    weekStart.setDate(weekStart.getDate() - 6);
+
+    const firstMonth = new Date(today.getFullYear(), today.getMonth() - 5, 1);
+    const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+    const toDateKey = (date) => {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+
+    const [
+      patientsResult,
+      doctorsResult,
+      todayBillsResult,
+      todayAppointmentsResult,
+      weeklyAppointmentsResult,
+      monthlyBillsResult,
+    ] = await Promise.all([
+      supabase.from('patients').select('*', { count: 'exact', head: true }),
+      supabase.from('doctors').select('*', { count: 'exact', head: true }),
+      supabase
+        .from('bills')
+        .select('total')
+        .eq('payment_status', 'completed')
+        .gte('payment_date', today.toISOString())
+        .lt('payment_date', tomorrow.toISOString()),
+      supabase
+        .from('appointments')
+        .select('*', { count: 'exact', head: true })
+        .gte('scheduled_at', today.toISOString())
+        .lt('scheduled_at', tomorrow.toISOString()),
+      supabase
+        .from('appointments')
+        .select('scheduled_at')
+        .gte('scheduled_at', weekStart.toISOString())
+        .lt('scheduled_at', tomorrow.toISOString()),
+      supabase
+        .from('bills')
+        .select('total, payment_date')
+        .eq('payment_status', 'completed')
+        .gte('payment_date', firstMonth.toISOString())
+        .lt('payment_date', nextMonth.toISOString()),
+    ]);
+
+    for (const result of [
+      patientsResult,
+      doctorsResult,
+      todayBillsResult,
+      todayAppointmentsResult,
+      weeklyAppointmentsResult,
+      monthlyBillsResult,
+    ]) {
+      if (result.error) throw result.error;
+    }
+
+    const weeklyCounts = new Map();
+    for (const appointment of weeklyAppointmentsResult.data) {
+      const day = toDateKey(new Date(appointment.scheduled_at));
+      weeklyCounts.set(day, (weeklyCounts.get(day) || 0) + 1);
+    }
+    const weeklyAppointments = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(weekStart);
+      date.setDate(weekStart.getDate() + index);
+      const day = toDateKey(date);
+      return { day, count: weeklyCounts.get(day) || 0 };
+    });
+
+    const monthlyTotals = new Map();
+    for (const bill of monthlyBillsResult.data) {
+      const paymentDate = new Date(bill.payment_date);
+      const month = `${paymentDate.getFullYear()}-${String(paymentDate.getMonth() + 1).padStart(2, '0')}`;
+      monthlyTotals.set(month, (monthlyTotals.get(month) || 0) + Number(bill.total || 0));
+    }
+    const monthlyRevenue = Array.from({ length: 6 }, (_, index) => {
+      const date = new Date(firstMonth.getFullYear(), firstMonth.getMonth() + index, 1);
+      const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      return { month, total: monthlyTotals.get(month) || 0 };
+    });
+
+    res.json({
+      total_patients: patientsResult.count || 0,
+      total_doctors: doctorsResult.count || 0,
+      today_revenue: todayBillsResult.data.reduce((sum, bill) => sum + Number(bill.total || 0), 0),
+      today_appointments: todayAppointmentsResult.count || 0,
+      weekly_appointments: weeklyAppointments,
+      monthly_revenue: monthlyRevenue,
+    });
+  })
+);
+
 // GET /billing/summary — revenue summary with date range [admin only]
 // ?start_date=2024-01-01&end_date=2024-12-31
 router.get(
