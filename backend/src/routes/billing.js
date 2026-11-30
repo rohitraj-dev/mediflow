@@ -7,7 +7,7 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 const router = Router();
 
 // POST /billing — create a bill [receptionist, admin]
-// { patient_id, items: [{ service_id, quantity, unit_price }], discount? }
+// { patient_id, items: [{ service_id, quantity, base_price|unit_price, gst_percent }], discount? }
 router.post(
   '/',
   authenticate,
@@ -18,15 +18,18 @@ router.post(
       return res.status(400).json({ error: 'patient_id and items array are required' });
     }
 
-    // Calculate subtotal
+    // Calculate subtotal and GST using each service's rate.
     let subtotal = 0;
+    let gstTotal = 0;
     for (const item of items) {
-      subtotal += (item.unit_price || 0) * (item.quantity || 1);
+      const basePrice = item.base_price ?? item.unit_price ?? 0;
+      const quantity = item.quantity ?? 1;
+      const gstPercent = item.gst_percent ?? 0;
+      subtotal += basePrice * quantity;
+      gstTotal += (basePrice * quantity * gstPercent) / 100;
     }
 
-    // Default GST is 18%
-    const gstPercent = 18;
-    const gstTotal = Math.round((subtotal * gstPercent) / 100);
+    const gstPercent = subtotal === 0 ? 0 : (gstTotal / subtotal) * 100;
     const total = subtotal + gstTotal - (discount || 0);
 
     // Generate invoice number: INVOICE-YYYYMMDD-XXXXXX
