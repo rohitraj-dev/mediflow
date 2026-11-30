@@ -345,6 +345,62 @@ router.get(
   })
 );
 
+// GET /billing/analytics — revenue trend and specialty breakdown [admin only]
+router.get(
+  '/analytics',
+  authenticate,
+  requireRole(['admin']),
+  asyncHandler(async (_req, res) => {
+    const today = new Date();
+    const firstMonth = new Date(today.getFullYear(), today.getMonth() - 11, 1);
+    const nextMonth = new Date(today.getFullYear(), today.getMonth() + 1, 1);
+    const toMonthKey = (date) => (
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+    );
+
+    const [appointmentsResult, trendBillsResult] = await Promise.all([
+      supabase.from('appointments').select('doctors(specialization)'),
+      supabase
+        .from('bills')
+        .select('total, payment_date')
+        .eq('payment_status', 'completed')
+        .gte('payment_date', firstMonth.toISOString())
+        .lt('payment_date', nextMonth.toISOString()),
+    ]);
+
+    for (const result of [appointmentsResult, trendBillsResult]) {
+      if (result.error) throw result.error;
+    }
+
+    const monthlyTotals = new Map();
+    for (const bill of trendBillsResult.data) {
+      const month = toMonthKey(new Date(bill.payment_date));
+      monthlyTotals.set(month, (monthlyTotals.get(month) || 0) + Number(bill.total || 0));
+    }
+    const revenueTrend = Array.from({ length: 12 }, (_, index) => {
+      const date = new Date(firstMonth.getFullYear(), firstMonth.getMonth() + index, 1);
+      const month = toMonthKey(date);
+      return { month, total: monthlyTotals.get(month) || 0 };
+    });
+
+    const specialties = new Map();
+    for (const appointment of appointmentsResult.data) {
+      const specialization = appointment.doctors?.specialization ?? null;
+      const specialty = specialties.get(specialization) || {
+        specialization,
+        appointment_count: 0,
+      };
+      specialty.appointment_count += 1;
+      specialties.set(specialization, specialty);
+    }
+
+    res.json({
+      revenue_trend: revenueTrend,
+      speciality_breakdown: Array.from(specialties.values()),
+    });
+  })
+);
+
 // GET /billing/summary — revenue summary with date range [admin only]
 // ?start_date=2024-01-01&end_date=2024-12-31
 router.get(
