@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../../lib/api.js';
+import supabase from '../../lib/supabaseClient.js';
 
 const statusStyles = {
   booked: 'bg-blue-100 text-blue-700',
@@ -67,25 +68,37 @@ export default function Queue() {
     if (!doctorId) return undefined;
 
     const controller = new AbortController();
-    const intervalId = window.setInterval(async () => {
-      try {
-        const response = await api.get(`/appointments/queue/${doctorId}`, {
-          signal: controller.signal,
-        });
-        const appointments = Array.isArray(response?.data?.queue) ? response.data.queue : [];
-        setQueue(appointments.sort((a, b) => Number(a.token_number) - Number(b.token_number)));
-        setErrorMessage('');
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          const apiMessage = error?.response?.data?.message || error?.response?.data?.error;
-          setErrorMessage(apiMessage || error.message || 'Unable to refresh the queue.');
+    const channel = supabase
+      .channel(`appointments-queue-${doctorId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'appointments',
+          filter: `doctor_id=eq.${doctorId}`,
+        },
+        async () => {
+          try {
+            const response = await api.get(`/appointments/queue/${doctorId}`, {
+              signal: controller.signal,
+            });
+            const appointments = Array.isArray(response?.data?.queue) ? response.data.queue : [];
+            setQueue(appointments.sort((a, b) => Number(a.token_number) - Number(b.token_number)));
+            setErrorMessage('');
+          } catch (error) {
+            if (!controller.signal.aborted) {
+              const apiMessage = error?.response?.data?.message || error?.response?.data?.error;
+              setErrorMessage(apiMessage || error.message || 'Unable to refresh the queue.');
+            }
+          }
         }
-      }
-    }, 15_000);
+      )
+      .subscribe();
 
     return () => {
-      window.clearInterval(intervalId);
       controller.abort();
+      supabase.removeChannel(channel);
     };
   }, [doctorId]);
 
