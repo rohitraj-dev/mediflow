@@ -9,6 +9,7 @@ import recordsRouter from './routes/records.js';
 import prescriptionsRouter from './routes/prescriptions.js';
 import billingRouter from './routes/billing.js';
 import pricingRouter from './routes/pricing.js';
+import staffRouter from './routes/staff.js';
 import callsRouter from './routes/calls.js';
 import aiRouter from './routes/ai.js';
 
@@ -30,6 +31,7 @@ app.use('/api/records', recordsRouter);
 app.use('/api/prescriptions', prescriptionsRouter);
 app.use('/api/billing', billingRouter);
 app.use('/api/pricing', pricingRouter);
+app.use('/api/staff', staffRouter);
 app.use('/api/calls', callsRouter);
 app.use('/api/ai', aiRouter);
 
